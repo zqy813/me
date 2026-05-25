@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互动剪贴簿 - 无边界3D物理热敏纸</title>
+    <link href="https://fonts.googleapis.com/css2?family=Courier+Prime&family=Inter:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #ffffff; 
+            --paper-blue: #86accb;
+            --paper-yellow: #fdfae1;
+            --paper-white: #ffffff;
+            --reveal-blue: #5B9AFF;
+            --text-main: #1a1a1a;
+            --font-main: "Inter", "PingFang SC", sans-serif;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background-color: var(--bg-color);
+            background-image: radial-gradient(circle, #222 1.2px, transparent 1.2px);
+            background-size: 40px 40px;
+            font-family: 'Courier Prime', monospace;
+            overflow-x: hidden;
+            color: var(--text-main);
+        }
+
+        /* --- 星星背景 --- */
+        #starContainer { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: -1; }
+        .star-wrapper { position: absolute; width: 20px; height: 20px; transition: transform 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94); }
+        .hollow-star { width: 100%; height: 100%; fill: none; stroke: rgba(0, 0, 0, 0.12); stroke-width: 2; animation: starPulse 6s infinite ease-in-out; }
+        @keyframes starPulse { 0%, 100% { opacity: 0.2; transform: scale(0.8); } 50% { opacity: 0.5; transform: scale(1.1); } }
+
+        /* --- 点击火花 --- */
+        .click-sparkle { position: fixed; z-index: 9999; pointer-events: none; width: 16px; height: 16px; margin-left: -8px; margin-top: -8px; animation: sparkExplode 0.6s cubic-bezier(0.1, 0.8, 0.3, 1) forwards; }
+        .click-sparkle svg { width: 100%; height: 100%; fill: var(--paper-blue); }
+        @keyframes sparkExplode { 0% { transform: translate(0, 0) scale(0.2) rotate(0deg); opacity: 1; } 100% { transform: translate(var(--tx), var(--ty)) scale(1.2) rotate(var(--rot)); opacity: 0; } }
+
+        /* --- 导航栏 --- */
+        .nav-fixed-top { position: absolute; top: 25px; left: 0; width: 100%; display: flex; align-items: center; justify-content: center; z-index: 9999; }
+        .nav-container { position: relative; display: flex; align-items: center; padding: 0 20px; }
+        .nav-indicator { position: absolute; left: -30px; width: 24px; height: 24px; pointer-events: none; transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); display: flex; align-items: center; justify-content: center; }
+        .nav-indicator svg { width: 100%; height: 100%; fill: none; stroke: #000; stroke-width: 2; }
+        .nav-links { display: flex; gap: 35px; list-style: none; }
+        .nav-item { position: relative; font-family: var(--font-main); font-size: 0.65rem; font-weight: 600; color: #333; cursor: pointer; transition: 0.4s; padding: 3px 6px; text-transform: uppercase; letter-spacing: 1px; }
+        .nav-item:hover { color: #000; transform: scale(1.1); }
+        .nav-item .decor { position: absolute; width: 100%; height: 100%; top: 0; left: 0; pointer-events: none; opacity: 0; transition: 0.3s; }
+        .nav-item:hover .decor { opacity: 1; }
+        .decor span { position: absolute; color: #000; font-size: 0.8rem; animation: decorFloat 2s infinite ease-in-out; }
+        @keyframes decorFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+
+        /* --- SECTION 1: HERO --- */
+        .section-hero-new { position: relative; width: 100%; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; background: radial-gradient(circle at center, #ffffff 0%, #f9f9f9 100%); }
+        .hero-bg-text { position: absolute; top: 58%; left: 50%; transform: translate(-50%, -50%); font-family: var(--font-main); font-weight: 900; font-size: 25vw; color: #ffffff; text-transform: uppercase; letter-spacing: -2vw; z-index: 1; text-shadow: 10px 15px 30px rgba(0,0,0,0.03), -2px -2px 10px rgba(255,255,255,1); animation: breathScale 12s infinite alternate ease-in-out; pointer-events: none; white-space: nowrap; }
+        @keyframes breathScale { 0% { transform: translate(-50%, -50%) scale(1); } 100% { transform: translate(-50%, -50%) scale(1.02); } }
+        .hero-center-wrapper { position: relative; z-index: 10; perspective: 1200px; }
+        .hero-center-floating { width: 200px; height: 280px; transform-style: preserve-3d; animation: heroFloatRotate 8s infinite ease-in-out; box-shadow: 0 20px 40px rgba(0,0,0,0.15), 0 0 0 1px rgba(0,0,0,0.05); background: #fff; padding: 10px; border-radius: 2px; }
+        .hero-center-floating img { width: 100%; height: 100%; object-fit: cover; filter: contrast(1.1) sepia(0.05); pointer-events: none; }
+        @keyframes heroFloatRotate { 0%, 100% { transform: translateY(0) rotateY(-8deg) rotateX(2deg); } 50% { transform: translateY(-15px) rotateY(8deg) rotateX(-2deg); } }
+        .hero-bottom-text { position: absolute; bottom: 30px; z-index: 10; font-family: var(--font-main); font-size: 0.45rem; font-weight: 500; color: #222; letter-spacing: 2.5px; text-transform: uppercase; text-align: center; line-height: 1.8; }
+
+        /* --- SECTION 2: INFO --- */
+        .draggable { position: absolute; cursor: grab; user-select: none; }
+        .draggable:active { cursor: grabbing; z-index: 2000 !important; }
+        @keyframes wobble { 0% { transform: rotate(0deg); } 25% { transform: rotate(1.5deg); } 75% { transform: rotate(-1.5deg); } 100% { transform: rotate(0deg); } }
+        .hover-wobble:hover { animation: wobble 0.6s infinite ease-in-out; }
+
+        .section-info { position: relative; width: 100%; min-height: 160vh; display: flex; align-items: flex-start; justify-content: center; padding: 120px 0; z-index: 10; }
+        .info-collage { position: relative; width: 1050px; display: flex; justify-content: space-between; }
+        .left-elements { position: relative; width: 500px; height: 1100px; }
+        .pos-1 { top: 20px; left: 100px; transform: rotate(-5deg); z-index: 20; }
+        .pos-2 { top: 480px; left: 140px; transform: rotate(4deg); z-index: 20; }
+        .polaroid-new { width: 260px; background: #fff; padding: 15px 15px 45px 15px; box-shadow: 0 10px 40px rgba(0,0,0,0.08); position: relative; border: 1px solid #f0f0f0; }
+        .polaroid-new img { width: 100%; height: 280px; object-fit: cover; pointer-events: none; }
+        .sketch-dashed-box { position: absolute; inset: -15px; z-index: -1; border: 3px dashed var(--paper-blue); border-radius: 15px; opacity: 0.4; pointer-events: none; }
+
+        /* --- WebGL 物理热敏纸容器 (超大隐藏视口，防止被裁切) --- */
+        .receipt-layout-wrapper { 
+            position: relative; 
+            width: 460px; 
+            height: 850px; 
+            z-index: 5;
+        }
+        
+        #webgl-receipt {
+            position: absolute; 
+            /* 制造一个比原本大得多的画布，留出足够摇摆的空间 */
+            top: -150px; 
+            left: -220px; 
+            width: 900px; 
+            height: 1300px;
+            cursor: grab; 
+        }
+        #webgl-receipt:active { cursor: grabbing; }
+
+        .bunny-doodle { position: absolute; width: 75px; height: 75px; z-index: 100; pointer-events: none; top: 10px; right: 10px; transition: transform 0.1s linear; }
+        .bunny-doodle svg { stroke: var(--paper-blue); stroke-width: 3; fill: none; }
+        .surprise-slip { position: absolute; bottom: 0; left: 50%; width: 220px; background: var(--paper-yellow); z-index: 1; transform: translateX(-50%) translateY(0); opacity: 0; padding: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); transition: all 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275); text-align: center; border: 1px solid #eee; border-radius: 2px; }
+        .surprise-slip.popped { transform: translateX(-50%) translateY(80px); opacity: 1; z-index: 10; }
+
+        /* --- SECTION 3: REVEAL --- */
+        .section-reveal-v5 { position: relative; width: 100%; height: 100vh; display: flex; align-items: center; justify-content: center; z-index: 10; }
+        .reveal-v5-container { width: 850px; text-align: center; }
+        .reveal-v5-line { position: relative; display: inline-block; overflow: hidden; padding: 4px 12px; margin-bottom: -10px; }
+        .reveal-v5-text { font-family: 'Helvetica Neue', Helvetica, Arial, 'PingFang SC', sans-serif; font-size: 1.6rem; font-weight: 800; color: #1a1a1a; line-height: 1.2; opacity: 0; transition: opacity 0.01s; }
+        .reveal-v5-block { position: absolute; top: 0; width: 0; height: 100%; background-color: var(--reveal-blue); z-index: 2; }
+        .section-reveal-v5.animate .reveal-v5-line:nth-child(odd) .reveal-v5-block { animation: slide-right 1.1s cubic-bezier(0.65, 0, 0.35, 1) forwards; }
+        .section-reveal-v5.animate .reveal-v5-line:nth-child(even) .reveal-v5-block { animation: slide-left 1.1s cubic-bezier(0.65, 0, 0.35, 1) forwards; }
+        .section-reveal-v5.animate .reveal-v5-text { animation: text-show 1.1s step-end forwards; }
+        @keyframes slide-right { 0% { width: 0%; left: 0%; } 50% { width: 100%; left: 0%; } 100% { width: 0%; left: 100%; } }
+        @keyframes slide-left { 0% { width: 0%; right: 0%; } 50% { width: 100%; right: 0%; } 100% { width: 0%; right: 100%; } }
+        @keyframes text-show { 0%, 50% { opacity: 0; } 51%, 100% { opacity: 1; } }
+
+        /* --- SECTION 4: BOOKS --- */
+        .books-scroll-area { position: relative; width: 100%; height: 500vh; } 
+        .books-sticky { position: sticky; top: 0; width: 100%; height: 100vh; display: flex; align-items: center; justify-content: center; overflow: hidden; perspective: 2000px; }
+        .book-3d-model { width: 250px; height: 360px; position: absolute; transform-style: preserve-3d; transition: transform 0.1s linear, opacity 0.4s; left: 160%; opacity: 0; }
+        #bk1 { left: 50%; opacity: 1; transform: translateX(-50%) rotateY(15deg); }
+        .book-side { position: absolute; background: #fff; border: 1px solid rgba(0,0,0,0.1); box-shadow: inset 0 0 80px rgba(0,0,0,0.05); }
+        .bf-front { width: 100%; height: 100%; transform: translateZ(25px); display: flex; align-items: center; justify-content: center; }
+        .bf-back { width: 100%; height: 100%; transform: rotateY(180deg) translateZ(25px); background: #f9f9f9; }
+        .bf-spine { width: 50px; height: 100%; left: -25px; transform: rotateY(-90deg); }
+        .bf-right { width: 50px; height: 100%; right: -25px; transform: rotateY(90deg); background: #fff; background-image: linear-gradient(90deg, transparent 48%, #eee 50%, transparent 52%); background-size: 4px 100%; }
+        .bf-top, .bf-bottom { width: 100%; height: 50px; background: #fafafa; position: absolute; }
+        .bf-top { top: -25px; transform: rotateX(90deg); } .bf-bottom { bottom: -25px; transform: rotateX(-90deg); }
+        .b1 .bf-front { background: var(--paper-blue); } .b1 .bf-spine { background: #73a1c6; }
+        .b2 .bf-front { background: var(--paper-yellow); } .b2 .bf-spine { background: #e6e0b8; }
+        .b3 .bf-front { background: #ffffff; } .b3 .bf-spine { background: #eee; }
+        .b4 .bf-front { background: #333333; } .b4 .bf-spine { background: #111; }
+    </style>
+</head>
+<body>
+
+    <div id="starContainer"></div>
+
+    <section class="section-hero-new" id="newHero">
+        <nav class="nav-fixed-top">
+            <div class="nav-container">
+                <div class="nav-indicator" id="navIndicator">
+                    <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" id="mainShape" stroke="black" stroke-width="1.5"/><circle cx="13" cy="15" r="2" fill="black" id="eyeL" /><circle cx="27" cy="15" r="2" fill="black" id="eyeR" /><path d="M12 25 Q20 32 28 25" id="mouth" stroke="black" stroke-width="1.5"/></svg>
+                </div>
+                <ul class="nav-links">
+                    <li class="nav-item">about<div class="decor"><span>✦</span></div></li>
+                    <li class="nav-item">work<div class="decor"><span>★</span></div></li>
+                    <li class="nav-item">connect<div class="decor"><span>✦</span></div></li>
+                </ul>
+            </div>
+        </nav>
+        <div class="hero-bg-text">BLOOM</div>
+        <div class="hero-center-wrapper" id="heroTiltWrapper"><div class="hero-center-floating"><img src="https://images.unsplash.com/photo-1602154562479-7ebf4f5c222c?auto=format&fit=crop&q=80&w=600" alt="Sculpture"></div></div>
+        <div class="hero-bottom-text">INSPIRED BY NATURE. TACTILE SHAPES.<br>NATURAL MATERIALS. SLOW TOUCH ON SPACE.</div>
+    </section>
+
+    <!-- SECTION 2 -->
+    <section class="section-info" id="infoSection">
+        <div class="info-collage">
+            <div class="left-elements">
+                <div class="draggable pos-1 hover-wobble"><div class="sketch-dashed-box"></div><div class="polaroid-new"><img src="https://images.unsplash.com/photo-1492633423870-43d1cd2775eb?auto=format&fit=crop&q=80&w=400" alt="p1"></div></div>
+                <div class="draggable pos-2 hover-wobble"><div class="sketch-dashed-box"></div><div class="polaroid-new"><img src="https://images.unsplash.com/photo-1525268771113-32d9e9020a9a?auto=format&fit=crop&q=80&w=400" alt="p2"></div></div>
+            </div>
+            
+            <!-- 替换为 WebGL 物理小票布局 -->
+            <div class="receipt-layout-wrapper">
+                <div class="bunny-doodle" id="bunny"><svg viewBox="0 0 100 100"><path d="M30 40 Q20 10 40 20 Q50 5 60 20 Q80 10 70 40 Q85 50 70 65 L70 85 Q50 95 30 85 L30 65 Q15 50 30 40" fill="none" stroke-width="3" stroke="var(--paper-blue)"/></svg></div>
+                
+                <!-- 承载 Three.js 的大尺寸画布容器 -->
+                <div id="webgl-receipt"></div>
+
+                <div class="surprise-slip" id="surpriseSlip">
+                    <p style="font-size:13px; font-weight:bold; color:#111;">Surprise!</p>
+                    <p style="font-size:10px; margin-top:6px; color:#666;">You've found the hidden bunny 🐰</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- SECTION 3 & 4 保留 -->
+    <section class="section-reveal-v5" id="revealSection">
+        <div class="reveal-v5-container">
+            <div class="reveal-v5-line"><div class="reveal-v5-block"></div><span class="reveal-v5-text">Here's a text reveal with blinds. Each</span></div>
+            <div class="reveal-v5-line"><div class="reveal-v5-block"></div><span class="reveal-v5-text">line gets its own strip, pick out mode</span></div>
+            <div class="reveal-v5-line"><div class="reveal-v5-block"></div><span class="reveal-v5-text">for a clean reveal, or in-out for a</span></div>
+            <div class="reveal-v5-line"><div class="reveal-v5-block"></div><span class="reveal-v5-text">two-phase effect.</span></div>
+        </div>
+    </section>
+
+    <div class="books-scroll-area" id="booksTrigger">
+        <div class="books-sticky">
+            <div class="book-3d-model b1" id="bk1"><div class="book-side bf-front"></div><div class="book-side bf-back"></div><div class="book-side bf-spine"></div><div class="book-side bf-right"></div><div class="book-side bf-top"></div><div class="book-side bf-bottom"></div></div>
+            <div class="book-3d-model b2" id="bk2"><div class="book-side bf-front"></div><div class="book-side bf-back"></div><div class="book-side bf-spine"></div><div class="book-side bf-right"></div><div class="book-side bf-top"></div><div class="book-side bf-bottom"></div></div>
+            <div class="book-3d-model b3" id="bk3"><div class="book-side bf-front"></div><div class="book-side bf-back"></div><div class="book-side bf-spine"></div><div class="book-side bf-right"></div><div class="book-side bf-top"></div><div class="book-side bf-bottom"></div></div>
+            <div class="book-3d-model b4" id="bk4"><div class="book-side bf-front"></div><div class="book-side bf-back"></div><div class="book-side bf-spine"></div><div class="book-side bf-right"></div><div class="book-side bf-top"></div><div class="book-side bf-bottom"></div></div>
+        </div>
+    </div>
+
+    <!-- UI 交互脚本 -->
+    <script>
+        // 星星系统
+        const sc = document.getElementById('starContainer');
+        const starsData = []; 
+        for (let y = 0; y < 18; y++) {
+            for (let x = 0; x < 6; x++) {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'star-wrapper';
+                const leftVw = (x * 16.6 + Math.random() * 8); const topVh = (y * 5.5 + Math.random() * 3);
+                wrapper.style.left = leftVw + 'vw'; wrapper.style.top = topVh + 'vh';
+                const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "hollow-star");
+                s.innerHTML = `<path d="M12 2L14.4 9.2H22L15.8 13.6L18.2 20.8L12 16.4L5.8 20.8L8.2 13.6L2 9.2H9.6L12 2Z"/>`;
+                wrapper.appendChild(s); sc.appendChild(wrapper);
+                starsData.push({ el: wrapper, xVw: leftVw, yVh: topVh });
+            }
+        }
+        let mouseX = -1000, mouseY = -1000;
+        document.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX; mouseY = e.clientY;
+            const w = window.innerWidth; const h = window.innerHeight;
+            starsData.forEach(star => {
+                const sx = (star.xVw / 100) * w; const sy = (star.yVh / 100) * h;
+                const dist = Math.sqrt(Math.pow(sx - mouseX, 2) + Math.pow(sy - mouseY, 2));
+                if (dist < 120) {
+                    const angle = Math.atan2(sy - mouseY, sx - mouseX);
+                    const force = (120 - dist) * 0.8;
+                    star.el.style.transform = `translate(${Math.cos(angle) * force}px, ${Math.sin(angle) * force}px)`;
+                } else { star.el.style.transform = `translate(0px, 0px)`; }
+            });
+        });
+
+        // 点击爆炸星星
+        document.addEventListener('click', (e) => {
+            for (let i = 0; i < 8; i++) {
+                const spark = document.createElement('div'); spark.className = 'click-sparkle';
+                spark.style.left = e.clientX + 'px'; spark.style.top = e.clientY + 'px';
+                const angle = (i / 8) * Math.PI * 2 + Math.random() * 0.5; const dist = 30 + Math.random() * 40;
+                spark.style.setProperty('--tx', `${Math.cos(angle) * dist}px`); spark.style.setProperty('--ty', `${Math.sin(angle) * dist}px`); spark.style.setProperty('--rot', `${Math.random() * 180 - 90}deg`);
+                spark.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 2L14.4 9.2H22L15.8 13.6L18.2 20.8L12 16.4L5.8 20.8L8.2 13.6L2 9.2H9.6L12 2Z"/></svg>`;
+                document.body.appendChild(spark); setTimeout(() => spark.remove(), 600);
+            }
+        });
+
+        // 导航与基础视差
+        const indicator = document.getElementById('navIndicator'); const mainShape = document.getElementById('mainShape');
+        const eyes = [document.getElementById('eyeL'), document.getElementById('eyeR')]; const mouth = document.getElementById('mouth');
+        document.querySelectorAll('.nav-item').forEach(item => {
+            item.addEventListener('mouseenter', () => {
+                const rect = item.getBoundingClientRect(); const parentRect = indicator.parentElement.getBoundingClientRect();
+                const indWidth = rect.width + 16; indicator.style.width = indWidth + 'px';
+                indicator.style.left = (rect.left - parentRect.left + rect.width/2 - indWidth/2) + 'px';
+                eyes.forEach(e => e.style.opacity = '0'); mouth.style.opacity = '0'; mainShape.style.strokeDasharray = "5, 2";
+            });
+            item.addEventListener('mouseleave', () => {
+                indicator.style.left = '-30px'; indicator.style.width = '24px';
+                eyes.forEach(e => e.style.opacity = '1'); mouth.style.opacity = '1'; mainShape.style.strokeDasharray = "none";
+            });
+        });
+
+        const heroWrapper = document.getElementById('heroTiltWrapper'); const newHero = document.getElementById('newHero');
+        newHero.addEventListener('mousemove', (e) => {
+            const rotX = (window.innerHeight / 2 - e.clientY) / 30; const rotY = (e.clientX - window.innerWidth / 2) / 30;
+            heroWrapper.style.transform = `rotateX(${rotX}deg) rotateY(${rotY}deg)`;
+        });
+        newHero.addEventListener('mouseleave', () => { heroWrapper.style.transform = `rotateX(0deg) rotateY(0deg)`; heroWrapper.style.transition = `transform 0.5s ease`; });
+        newHero.addEventListener('mouseenter', () => { heroWrapper.style.transition = `none`; });
+
+        // 拖拽拍立得
+        const draggables = document.querySelectorAll('.draggable');
+        let activeEl = null; let offset = { x: 0, y: 0 };
+        draggables.forEach(el => { el.addEventListener('mousedown', (e) => { activeEl = el; const rect = el.getBoundingClientRect(); offset.x = e.clientX - rect.left; offset.y = e.clientY - rect.top; el.style.zIndex = "2000"; }); });
+        document.addEventListener('mousemove', (e) => { if (!activeEl) return; const pRect = activeEl.parentElement.getBoundingClientRect(); activeEl.style.left = (e.clientX - pRect.left - offset.x) + 'px'; activeEl.style.top = (e.clientY - pRect.top - offset.y) + 'px'; });
+        document.addEventListener('mouseup', () => { if(activeEl) activeEl.style.zIndex = ""; activeEl = null; });
+
+        // 滚动交互 (兔子/纸条/书本)
+        const bunny = document.getElementById('bunny'); const slip = document.getElementById('surpriseSlip');
+        const infoS = document.getElementById('infoSection'); const bTrigger = document.getElementById('booksTrigger');
+        const bks = [document.getElementById('bk1'), document.getElementById('bk2'), document.getElementById('bk3'), document.getElementById('bk4')];
+
+        window.addEventListener('scroll', () => {
+            const sRect = infoS.getBoundingClientRect();
+            let p = -sRect.top / (sRect.height - window.innerHeight);
+            p = Math.max(0, Math.min(1, p));
+            bunny.style.transform = `translate(-${p * 380}px, ${p * 500}px) rotate(${p * 25}deg)`;
+            if (p > 0.6) slip.classList.add('popped'); else slip.classList.remove('popped');
+
+            const tRect = bTrigger.getBoundingClientRect();
+            let bp = -tRect.top / (tRect.height - window.innerHeight);
+            bp = Math.max(0, Math.min(1, bp));
+            if (bp >= 0) {
+                bks.forEach((bk, i) => {
+                    const startT = i * 0.15;
+                    const bookP = Math.max(0, (bp - startT) / (1 - startT));
+                    if (bp >= startT) {
+                        bk.style.opacity = "1";
+                        const xStart = 50 + (i * 80); 
+                        bk.style.left = (xStart - (bookP * 450)) + '%';
+                        bk.style.transform = `translateX(-50%) rotateY(${15 + bookP * 720}deg) translateZ(${i * -100}px) translateY(${Math.sin(bookP * 8) * 30}px)`;
+                    } else { bk.style.opacity = (i === 0) ? "1" : "0"; }
+                });
+            }
+        });
+
+        const revealObs = new IntersectionObserver((es) => { es.forEach(e => { if (e.isIntersecting) e.target.classList.add('animate'); else e.target.classList.remove('animate'); }); }, { threshold: 0.5 });
+        revealObs.observe(document.getElementById('revealSection'));
+    </script>
+
+    <!-- =========================================
+         WEBGL: 纯物理计算热敏纸引擎
+         ========================================= -->
+    <script>
+        const webglContainer = document.getElementById('webgl-receipt');
+        const cWidth = webglContainer.clientWidth;
+        const cHeight = webglContainer.clientHeight;
+
+        const scene = new THREE.Scene();
+        // 关键1：完美映射 1 Unit = 1 Pixel
+        // Camera FOV 35, Height 1300 -> Z = 1300 / (2 * tan(17.5 deg)) = 2060
+        const camera = new THREE.PerspectiveCamera(35, cWidth / cHeight, 0.1, 4000);
+        camera.position.set(0, 0, 2060);
+        
+        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        renderer.setSize(cWidth, cHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        webglContainer.appendChild(renderer.domElement);
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.4);
+        dirLight.position.set(200, 400, 800);
+        dirLight.castShadow = true;
+        scene.add(dirLight);
+
+        // 高质量绘制原始便签内容
+        function createReceiptTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024;
+            canvas.height = 2048; 
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#333333';
+            ctx.textAlign = 'center';
+            
+            let y = 120;
+            ctx.font = 'bold 30px sans-serif';
+            ctx.fillStyle = '#888';
+            ctx.fillText('< LOCATION >', 512, y); y += 70;
+            ctx.fillStyle = '#111';
+            ctx.font = 'bold 70px sans-serif';
+            ctx.fillText('디어마이디어', 512, y); y += 60;
+            ctx.font = '35px sans-serif';
+            ctx.fillText('서울 마포구 어울마당로 136-24 1.5층', 512, y); y += 100;
+
+            ctx.fillStyle = '#f5f5f5';
+            ctx.fillRect(100, y, 824, 300);
+            ctx.strokeStyle = '#eee';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(100, y, 824, 300);
+            ctx.fillStyle = '#ccc';
+            ctx.font = 'bold 35px sans-serif';
+            ctx.fillText('MAP VIEW', 512, y + 160); y += 380;
+
+            ctx.fillStyle = '#111';
+            ctx.font = 'bold 60px sans-serif';
+            ctx.fillText("26' jan.31 - feb.01", 512, y); y += 45;
+            ctx.font = '28px sans-serif';
+            ctx.fillStyle = '#888';
+            ctx.fillText('( 11:00-20:00 )      ( 11:00-18:00 )', 512, y); y += 120;
+
+            ctx.fillStyle = '#d0e1f0';
+            ctx.fillRect(362, y, 300, 60);
+            ctx.fillStyle = '#111';
+            ctx.font = 'bold 35px sans-serif';
+            ctx.fillText('Mini Exhibition', 512, y + 42); y += 110;
+            ctx.font = '30px sans-serif';
+            ctx.fillText('카페 내부에서 미니 액자 전시회가 진행됩니다.', 512, y); y += 120;
+            
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#222';
+            ctx.font = 'bold 32px sans-serif';
+            ctx.fillText('기본 특전', 180, y); 
+            ctx.font = '32px sans-serif';
+            ctx.fillText('종이컵, 볼펜, 입장 티켓', 400, y); y += 60;
+            ctx.font = 'bold 32px sans-serif';
+            ctx.fillText('디저트 특전', 180, y); 
+            ctx.font = '32px sans-serif';
+            ctx.fillText('기본 특전, A3 연력', 400, y); y += 60;
+            ctx.font = 'bold 32px sans-serif';
+            ctx.fillText('선착 특전', 180, y); 
+            ctx.font = '32px sans-serif';
+            ctx.fillText('(31일) 수건 / (1일) 카드 지갑', 400, y); y += 140;
+
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#d0e1f0';
+            ctx.fillRect(382, y, 260, 60);
+            ctx.fillStyle = '#111';
+            ctx.font = 'bold 35px sans-serif';
+            ctx.fillText('Lucky Draw', 512, y + 42); y += 100;
+            ctx.font = 'bold 40px sans-serif';
+            ctx.fillText('1회 2,500원', 512, y); y += 120;
+
+            ctx.fillStyle = '#fbfbfb';
+            ctx.fillRect(100, y, 824, 200);
+            ctx.strokeStyle = '#f0f0f0';
+            ctx.strokeRect(100, y, 824, 200);
+            ctx.fillStyle = '#555';
+            ctx.font = '28px sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('• 1人 1메뉴 주문 부탁드립니다.', 140, y + 60);
+            ctx.fillText('• 특전 소진 시 조기 마감될 수 있습니다.', 140, y + 110);
+            ctx.fillText('• 모든 문의는 카페 본 계정 DM 부탁드립니다.', 140, y + 160); y += 280;
+
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#86accb';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(362, y, 300, 70);
+            ctx.fillStyle = '#86accb';
+            ctx.font = 'bold 40px sans-serif';
+            ctx.fillText('#put.a.comma', 512, y + 50);
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            return texture;
+        }
+
+        // 构建长纸条模型
+        const segsX = 15;
+        const segsY = 30; // 增加纵向分段使弯曲更自然
+        const pWidth = 420;
+        const pHeight = 850; 
+        
+        const geometry = new THREE.PlaneGeometry(pWidth, pHeight, segsX, segsY);
+        const material = new THREE.MeshStandardMaterial({ 
+            map: createReceiptTexture(), 
+            side: THREE.DoubleSide,
+            roughness: 0.95,  // 热敏纸极不反光
+            metalness: 0.05,
+            shadowSide: THREE.DoubleSide
+        });
+        const paperMesh = new THREE.Mesh(geometry, material);
+        paperMesh.castShadow = true;
+        paperMesh.receiveShadow = true;
+        
+        // 关键2：将 3D 模型向上移动，使得顶部边缘靠近容器上方
+        paperMesh.position.y = 150; 
+        scene.add(paperMesh);
+
+        class Particle {
+            constructor(x, y, z, mass) {
+                this.pos = new THREE.Vector3(x, y, z);
+                this.prevPos = new THREE.Vector3(x, y, z);
+                this.mass = mass;
+                this.invMass = mass === 0 ? 0 : 1 / mass;
+                this.tmp = new THREE.Vector3();
+            }
+            integrate(dtSq) {
+                if (this.invMass === 0) return;
+                this.tmp.copy(this.pos);
+                // 阻尼系数 0.94，纸张空气阻力大，回弹较快
+                this.pos.add(this.pos.clone().sub(this.prevPos).multiplyScalar(0.94));
+                this.pos.add(new THREE.Vector3(0, -700, 0).multiplyScalar(dtSq)); // 重力
+                this.prevPos.copy(this.tmp);
+            }
+        }
+
+        class Constraint {
+            constructor(p1, p2, distance) { this.p1 = p1; this.p2 = p2; this.distance = distance; }
+            resolve() {
+                let dx = this.p2.pos.x - this.p1.pos.x; let dy = this.p2.pos.y - this.p1.pos.y; let dz = this.p2.pos.z - this.p1.pos.z;
+                let dist = Math.sqrt(dx*dx + dy*dy + dz*dz);
+                if (dist === 0) return;
+                let diff = (dist - this.distance) / dist;
+                let w1 = this.p1.invMass; let w2 = this.p2.invMass;
+                let scalar = w1 + w2; if (scalar === 0) return;
+                let corrX = dx * diff / scalar; let corrY = dy * diff / scalar; let corrZ = dz * diff / scalar;
+                if (this.p1.invMass !== 0) { this.p1.pos.x += corrX * w1; this.p1.pos.y += corrY * w1; this.p1.pos.z += corrZ * w1; }
+                if (this.p2.invMass !== 0) { this.p2.pos.x -= corrX * w2; this.p2.pos.y -= corrY * w2; this.p2.pos.z -= corrZ * w2; }
+            }
+        }
+
+        const particles = [];
+        const positions = geometry.attributes.position.array;
+        
+        for (let i = 0; i <= segsY; i++) {
+            for (let j = 0; j <= segsX; j++) {
+                let idx = (i * (segsX + 1) + j) * 3;
+                let x = positions[idx]; let y = positions[idx+1]; let z = positions[idx+2];
+                // 关键3：绝对固定顶部边缘
+                let mass = (i === 0) ? 0 : 1; 
+                particles.push(new Particle(x, y, z, mass));
+            }
+        }
+
+        const constraints = [];
+        const getP = (x, y) => particles[y * (segsX + 1) + x];
+        
+        for (let y = 0; y <= segsY; y++) {
+            for (let x = 0; x <= segsX; x++) {
+                let p = getP(x, y);
+                if (x < segsX) constraints.push(new Constraint(p, getP(x+1, y), pWidth/segsX));
+                if (y < segsY) constraints.push(new Constraint(p, getP(x, y+1), pHeight/segsY));
+                // 剪切约束增强纸张脆性
+                if (x < segsX && y < segsY) {
+                    constraints.push(new Constraint(p, getP(x+1, y+1), Math.sqrt(Math.pow(pWidth/segsX,2) + Math.pow(pHeight/segsY,2))));
+                    constraints.push(new Constraint(getP(x+1, y), getP(x, y+1), Math.sqrt(Math.pow(pWidth/segsX,2) + Math.pow(pHeight/segsY,2))));
+                }
+                // 跨步弯曲约束
+                if (x < segsX - 1) constraints.push(new Constraint(p, getP(x+2, y), (pWidth/segsX)*2));
+                if (y < segsY - 1) constraints.push(new Constraint(p, getP(x, y+2), (pHeight/segsY)*2));
+            }
+        }
+
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        let draggedParticle = null;
+        let dragPlane = new THREE.Plane();
+        
+        webglContainer.addEventListener('pointerdown', (e) => {
+            const rect = webglContainer.getBoundingClientRect();
+            mouse.x = ((e.clientX - rect.left) / cWidth) * 2 - 1;
+            mouse.y = -((e.clientY - rect.top) / cHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObject(paperMesh);
+            if (intersects.length > 0) {
+                const face = intersects[0].face;
+                const pA = particles[face.a]; const pB = particles[face.b]; const pC = particles[face.c];
+                const pt = intersects[0].point;
+                // 转局部坐标比较
+                paperMesh.worldToLocal(pt);
+                const dA = pt.distanceTo(pA.pos); const dB = pt.distanceTo(pB.pos); const dC = pt.distanceTo(pC.pos);
+                draggedParticle = dA < dB ? (dA < dC ? pA : pC) : (dB < dC ? pB : pC);
+                
+                if(draggedParticle.mass !== 0) draggedParticle.invMass = 0; 
+                dragPlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(dragPlane.normal), intersects[0].point);
+            }
+        });
+
+        webglContainer.addEventListener('pointermove', (e) => {
+            const rect = webglContainer.getBoundingClientRect();
+            mouse.x = ((e.clientX - rect.left) / cWidth) * 2 - 1;
+            mouse.y = -((e.clientY - rect.top) / cHeight) * 2 + 1;
+            
+            if (draggedParticle) {
+                raycaster.setFromCamera(mouse, camera);
+                const target = new THREE.Vector3();
+                raycaster.ray.intersectPlane(dragPlane, target);
+                // 将世界坐标转为纸张局部坐标
+                paperMesh.worldToLocal(target);
+                draggedParticle.pos.copy(target);
+            } else {
+                // 鼠标划过微风感
+                raycaster.setFromCamera(mouse, camera);
+                const intersects = raycaster.intersectObject(paperMesh);
+                if (intersects.length > 0) {
+                    const pt = intersects[0].point;
+                    paperMesh.worldToLocal(pt);
+                    particles.forEach(p => {
+                        if (p.mass !== 0) {
+                            let dist = p.pos.distanceTo(pt);
+                            if (dist < 120) p.pos.z += (120 - dist) * 0.15;
+                        }
+                    });
+                }
+            }
+        });
+
+        window.addEventListener('pointerup', () => {
+            if (draggedParticle && draggedParticle.mass !== 0) { draggedParticle.invMass = 1; }
+            draggedParticle = null;
+        });
+
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            let dt = clock.getDelta();
+            if (dt > 0.03) dt = 0.03; 
+            
+            const dtSq = dt * dt;
+            particles.forEach(p => p.integrate(dtSq));
+            
+            // 增加迭代次数以保证挺度
+            for (let i = 0; i < 25; i++) {
+                constraints.forEach(c => c.resolve());
+            }
+
+            for (let i = 0; i < particles.length; i++) {
+                positions[i*3]   = particles[i].pos.x;
+                positions[i*3+1] = particles[i].pos.y;
+                positions[i*3+2] = particles[i].pos.z;
+            }
+            geometry.attributes.position.needsUpdate = true;
+            geometry.computeVertexNormals();
+
+            // 极慢的自然摇摆
+            const time = Date.now() * 0.001;
+            particles.forEach(p => {
+                if (p.mass !== 0 && !draggedParticle) {
+                    p.pos.z += Math.sin(p.pos.y * 0.005 + time) * 0.3;
+                }
+            });
+
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>
